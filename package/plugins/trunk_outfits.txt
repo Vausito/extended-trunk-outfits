@@ -1,0 +1,4 @@
+# Extended Trunk Outfits: how many outfits the vehicle trunk holds (the game: 5). From 5 to 200.
+# Restart the game after changing it. Lowering it deletes nothing: extra outfits stay in
+# your save but are hidden until you raise it again.
+trunk_outfits=10
