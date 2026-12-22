@@ -4,16 +4,21 @@ GTA VI single-player mod (VISE plugin), for game v1.0.2.1.
 
 ![Wardrobe: Add to trunk (9/15)](screenshots/trunk-wardrobe.jpg)
 
-**Download:** see [Releases](../../releases) (`Extended-Trunk-Outfits-1.0.1.zip`, with checksums).
+**Download:** see [Releases](../../releases) (`Extended-Trunk-Outfits-1.1.0.zip`, with checksums).
 
-Your vehicle trunk only holds 5 outfits. With this mod it holds as many as you
-want, from 5 to 200 (10 by default): saved outfits, story outfits and bought
-outfits alike. The trunk is the same for all your vehicles, as in the base game.
+Your vehicle trunk only holds 5 outfits, 3 hats, 3 masks and 3 glasses. With this
+mod it holds as many outfits as you want, from 5 to 200 (10 by default): saved,
+story and bought outfits alike. And up to 30 hats, 30 masks and 30 glasses (10 of
+each by default). The trunk is the same for all your vehicles, as in the base game.
 
-  * Set the number in plugins\trunk_outfits.txt and restart the game.
-  * Works with your existing save: outfits already in the trunk stay there.
+  * Set the numbers in plugins\trunk_outfits.txt and restart the game.
+  * Works with your existing save: what is already in the trunk stays there.
   * The counter shows the new limit ("Add to trunk (5/10)").
   * Outfits added beyond 5 are kept in your save and can be worn from any vehicle.
+
+![10/10 eyewear in trunk](screenshots/trunk-eyewear.jpg)
+
+![8/10 headwear in trunk](screenshots/trunk-headwear.jpg)
 
 ![Item wheel: 9 outfits from the trunk](screenshots/trunk-item-wheel.jpg)
 
@@ -35,7 +40,7 @@ Easy way:
    If yours is not listed, pick [B] and select the folder that contains
    vise_core.dll (VODKA: the vodka.exe folder; LMB: the bin folder).
    The installer is a plain PowerShell script (installer\install.ps1): it only
-   copies the 2 files below, nothing else. On update it keeps your setting.
+   copies the 2 files below, nothing else. On update it keeps your settings.
 
 By hand:
 1. Close the game.
@@ -48,10 +53,17 @@ By hand:
 
 ## Settings
 plugins\trunk_outfits.txt:
-    trunk_outfits=10
-From 5 to 200. Restart the game after changing it. Lowering it deletes nothing:
-outfits above the limit stay in your save, hidden until you raise it again.
-Very high numbers were not tested in game (15 was); the trunk menu gets long.
+    trunk_outfits=10        from 5 to 200 (the game: 5)
+    trunk_accessories=10    from 3 to 30 (the game: 3): this many hats, this many
+                            masks and this many glasses
+Restart the game after changing them. Updating from 1.0? Your file is kept, and
+the plugin adds the trunk_accessories line to it the first time the game starts.
+
+Lowering trunk_outfits deletes nothing: outfits above the limit stay in your save,
+hidden until you raise it again. For hats, masks and glasses this should be the
+same but was not tested: take the extra ones out of the trunk first.
+Very high numbers were not tested in game (15 outfits and 10
+glasses were); the menu gets long.
 
 
 ## Uninstall
@@ -59,11 +71,13 @@ Close the game, run Install.cmd, pick your install and choose [R]emove.
 Or delete plugins\trunk_outfits.asi, .txt and .log by hand.
 Outfits already in your trunk stay in your save. Without the mod the game shows
 the first 5 only (the others come back if you install the mod again).
+Hats, masks and glasses: take out those above 3 of each before removing the mod
+(what happens to the extra ones was not tested).
 
 
 ## Files And Logs
   plugins\trunk_outfits.asi   the plugin (C++, source in `src/` here, `source` in the zip)
-  plugins\trunk_outfits.txt   your setting
+  plugins\trunk_outfits.txt   your settings
   plugins\trunk_outfits.log   log, written by the plugin
 
 If something does not work, trunk_outfits.log says what was found and changed.
@@ -74,11 +88,12 @@ writes nothing and says so in the log.
 
 ## How It Works
   1. The trunk limit is a rule in the game's "shared" script: a small capacity
-     table (outfits: 5), copied in 22 places. The plugin gives outfits their own
-     value in each copy and sets it to your number.
+     table (outfits: 5; hats, masks, glasses: 3), copied in 22 places. In each copy
+     the plugin gives outfits one value and hats, masks and glasses another, and
+     sets them to your numbers.
   2. The trunk slots live in your save as an array created with the limit of the
-     time (5). When you store an outfit and the array is too short, the patched
-     function makes a bigger one, copies your outfits into it and hands it back.
+     time (5, or 3). When you store an item and the array is too short, the patched
+     function makes a bigger one, copies your items into it and hands it back.
   3. It waits until the script has fully loaded (5 seconds unchanged in memory)
      before touching it, and patches again if the game reloads the script.
 
@@ -87,6 +102,14 @@ writes nothing and says so in the log.
   * Only works with game version 1.0.2.1.
   * Mods that also change the "shared" script in the same places may conflict.
     (Mirror Styles changes other places of the same script: both work together.)
+
+
+## Changes In 1.1.0
+  * New setting trunk_accessories: more hats, masks and glasses in the trunk (from 3
+    to 30 of each, 10 by default). Outfits work as before.
+  * Tested in game on LMB with 8 hats, 8 masks and 10 glasses: all shown in the
+    wardrobe and at the trunk, and still there after a save and a full restart.
+    Not tested on VODKA yet (1.0.0 was).
 
 
 ## Changes In 1.0.1

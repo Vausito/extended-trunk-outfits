@@ -1,7 +1,7 @@
 # Extended Trunk Outfits installer.
 # Finds LMB / VODKA / other VISE installs, then copies (or removes) the mod's 2 files.
 # It only touches these files:
-#   plugins\trunk_outfits.asi, plugins\trunk_outfits.txt (kept on update: it holds your setting), plugins\trunk_outfits.log
+#   plugins\trunk_outfits.asi, plugins\trunk_outfits.txt (kept on update: it holds your settings), plugins\trunk_outfits.log
 # It never starts the game, never downloads anything and never changes other files.
 param(
     [string]$Target,          # install folder (skips the menu)
@@ -101,7 +101,13 @@ function Install-To([string]$Dir) {
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $Dir 'plugins') | Out-Null
     foreach ($f in $Files) {
-        if ($f -like '*.txt' -and [IO.File]::Exists((Join-Path $Dir $f))) { Say "  kept your $f"; continue }
+        if ($f -like '*.txt' -and [IO.File]::Exists((Join-Path $Dir $f))) {
+            Say "  kept your $f"
+            if (-not (Select-String -LiteralPath (Join-Path $Dir $f) -Pattern '^\s*trunk_accessories' -Quiet)) {
+                Say '  (new in 1.1.0: a trunk_accessories line, for hats, masks and glasses, is added to it at the next game start)' 'Yellow'
+            }
+            continue
+        }
         Copy-Item -LiteralPath (Join-Path $PackageDir $f) -Destination (Join-Path $Dir $f) -Force
         Say "  copied $f"
     }
@@ -112,6 +118,7 @@ function Uninstall-From([string]$Dir) {
         if ([IO.File]::Exists($p)) { Remove-Item -LiteralPath $p -Force; Say "  removed $f" }
     }
     Say '  (outfits already in your trunk stay in your save; with 5 slots, only the first 5 are shown)'
+    Say '  (hats, masks and glasses: the game holds 3 of each; the extra ones were not tested without the mod)'
 }
 
 function Run([string]$Dir, [bool]$Remove) {
@@ -124,7 +131,7 @@ function Run([string]$Dir, [bool]$Remove) {
         return $false
     }
     Install-To $Dir
-    Say 'Extended Trunk Outfits installed. Set the number in plugins\trunk_outfits.txt (default 10), then start the game.' 'Green'
+    Say 'Extended Trunk Outfits installed. Set the numbers in plugins\trunk_outfits.txt (default: 10 outfits, 10 hats, 10 masks, 10 glasses), then start the game.' 'Green'
     return $true
 }
 

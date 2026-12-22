@@ -2,3 +2,6 @@
 # Restart the game after changing it. Lowering it deletes nothing: extra outfits stay in
 # your save but are hidden until you raise it again.
 trunk_outfits=10
+
+# How many hats, how many masks and how many glasses the trunk holds (the game: 3 of each). From 3 to 30.
+trunk_accessories=10

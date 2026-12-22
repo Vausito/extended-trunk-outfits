@@ -1,10 +1,12 @@
-// Extended Trunk Outfits: store more than 5 outfits in your vehicle trunk (GTA VI v1.0.2.1, VISE plugin). MIT license, (c) 2026 Vausito.
+// Extended Trunk Outfits: store more than 5 outfits, and more than 3 hats, masks and glasses, in your vehicle trunk (GTA VI v1.0.2.1, VISE plugin). MIT license, (c) 2026 Vausito.
 //
-// The trunk limit is a rule in the game's "shared" script: a capacity table, inlined in 22 places, gives outfits 5.
+// The trunk limit is a rule in the game's "shared" script: a capacity table, inlined in 22 places, gives outfits 5 and
+// hats, masks and glasses 3 each.
 // This plugin changes the script in memory once it has loaded (nothing is written to disk):
-//  - each copy of the table gets its own value for outfits, set to the number in trunk_outfits.txt;
-//  - the function that stores an outfit in the trunk grows the save's slot array when it is shorter than the new
-//    capacity (new array, copy, handed back to the script's dictionary), so saves made with 5 slots keep working.
+//  - each copy of the table gets its own value for outfits, and another one shared by hats, masks and glasses, set to the
+//    numbers in trunk_outfits.txt;
+//  - the function that stores an item in the trunk grows the save's slot array when it is shorter than the new
+//    capacity (new array, copy, handed back to the script's dictionary), so saves made with 5 (or 3) slots keep working.
 // It waits until the script has been in memory, unchanged, for 5 seconds before writing (writing during loading
 // crashes the game), and patches again if the script is reloaded. Log: trunk_outfits.log next to the plugin.
 #include <windows.h>
@@ -27,24 +29,36 @@ static void say(const char* f, ...) {
 // In memory the script is the file as is: the instruction at code offset X is at base + 0x180 + X.
 static const unsigned CODE = 0x180;
 static const int NB = sizeof g_blocks / sizeof g_blocks[0];
-static int g_outfits = 10;
+static int g_outfits = 10, g_accessories = 10;
 static const ULONG_PTR SPAN = CODE + g_blocks[NB - 1].code + g_blocks[NB - 1].len;  // bytes from the base to the last one checked
+
+static const char ACCESSORIES_HELP[] =
+    "# How many hats, how many masks and how many glasses the trunk holds (the game: 3 of each). From 3 to 30.\n";
 
 static void load_settings(const char* dir) {
     char f[MAX_PATH]; snprintf(f, sizeof f, "%strunk_outfits.txt", dir);
     if (FILE* i = fopen(f, "r")) {
         char l[256];
-        while (fgets(l, sizeof l, i)) { int v; if (sscanf(l, " trunk_outfits = %d", &v) == 1) g_outfits = v; }
+        bool has = false, eol = true;
+        while (fgets(l, sizeof l, i)) {
+            int v; if (sscanf(l, " trunk_outfits = %d", &v) == 1) g_outfits = v;
+            if (sscanf(l, " trunk_accessories = %d", &v) == 1) { g_accessories = v; has = true; }
+            eol = strchr(l, '\n') != 0;
+        }
         fclose(i);
+        // settings file from 1.0: add the new setting at the end, so that it can be found (the rest is left as is)
+        if (!has) if (FILE* o = fopen(f, "a")) { fprintf(o, "%s\n%strunk_accessories=%d\n", eol ? "" : "\n", ACCESSORIES_HELP, g_accessories); fclose(o); }
     } else if (FILE* o = fopen(f, "w")) {
         fprintf(o, "# Extended Trunk Outfits: how many outfits the vehicle trunk holds (the game: 5). From 5 to 200.\n"
                    "# Restart the game after changing it. Lowering it deletes nothing: extra outfits stay in\n"
                    "# your save but are hidden until you raise it again.\n"
-                   "trunk_outfits=10\n");
+                   "trunk_outfits=10\n\n%strunk_accessories=10\n", ACCESSORIES_HELP);
         fclose(o);
     }
     if (g_outfits < 5) g_outfits = 5;
     if (g_outfits > 200) g_outfits = 200;
+    if (g_accessories < 3) g_accessories = 3;
+    if (g_accessories > 30) g_accessories = 30;
 }
 
 // Copies memory without ever raising an exception: false if any byte is not readable. A plain read under __try is not
@@ -62,7 +76,7 @@ static bool is_original(const unsigned char* p, int s) { return fnv(p, g_blocks[
 static bool is_patched(const unsigned char* p, int s) {
     const Block& b = g_blocks[s];
     for (unsigned i = 0; i < b.count; i++) if (p[g_patches[b.first + i].pos] != g_patches[b.first + i].val) return false;
-    return b.n < 0 || p[b.n] == g_enc_u8[g_outfits];
+    return (b.n < 0 || p[b.n] == g_enc_u8[g_outfits]) && (b.a < 0 || p[b.a] == g_enc_u8[g_accessories]);
 }
 
 // 0 = not this script; 1 = original; 2 = patched; 3 = mixed
@@ -85,10 +99,11 @@ static void patch(unsigned char* base, DWORD t0) {
             const Block& b = g_blocks[s];
             for (unsigned i = 0; i < b.count; i++) p[g_patches[b.first + i].pos] = g_patches[b.first + i].val;
             if (b.n >= 0) p[b.n] = g_enc_u8[g_outfits];
+            if (b.a >= 0) p[b.a] = g_enc_u8[g_accessories];
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { say("could not write at %p", base); return; }
-    say("shared script patched at %p (%lu ms after start): %s, trunk holds %d outfits", base, GetTickCount() - t0,
-        state(base) == 2 ? "checked OK" : "UNEXPECTED, read back differs", g_outfits);
+    say("shared script patched at %p (%lu ms after start): %s, trunk holds %d outfits, %d hats, %d masks, %d glasses", base, GetTickCount() - t0,
+        state(base) == 2 ? "checked OK" : "UNEXPECTED, read back differs", g_outfits, g_accessories, g_accessories, g_accessories);
 }
 
 // Goes through the whole memory once. A place is only looked at when everything from it to the last byte we check is
@@ -167,7 +182,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD r, LPVOID) {
         char* s = strrchr(g_log, '\\'); if (s) s[1] = 0;
         char dir[MAX_PATH]; strcpy(dir, g_log); strcat(g_log, "trunk_outfits.log");
         load_settings(dir);
-        say("Extended Trunk Outfits 1.0.1 loaded: trunk holds %d outfits (%d script blocks)", g_outfits, NB);
+        say("Extended Trunk Outfits 1.1.0 loaded: trunk holds %d outfits, %d of each accessory (%d script blocks)", g_outfits, g_accessories, NB);
         CloseHandle(CreateThread(0, 0, worker, 0, 0, 0));
     }
     return TRUE;
