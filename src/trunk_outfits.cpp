@@ -35,19 +35,30 @@ static const ULONG_PTR SPAN = CODE + g_blocks[NB - 1].code + g_blocks[NB - 1].le
 static const char ACCESSORIES_HELP[] =
     "# How many hats, how many masks and how many glasses the trunk holds (the game: 3 of each). From 3 to 30.\n";
 
+// Reads our settings from one file. Bits returned: 1 = outfits found, 2 = accessories found, 4 = the file ends with a new line, 8 = file read.
+static int read_settings(const char* f, char* other) {
+    FILE* i = fopen(f, "r"); if (!i) return 0;
+    char l[512]; int got = 8 | 4, v;
+    while (fgets(l, sizeof l, i)) {
+        if (sscanf(l, " trunk_outfits = %d", &v) == 1) { g_outfits = v; got |= 1; }
+        if (sscanf(l, " trunk_accessories = %d", &v) == 1) { g_accessories = v; got |= 2; }
+        if (other) sscanf(l, " settings_file = %259[^\r\n]", other);
+        got = strchr(l, '\n') ? got | 4 : got & ~4;
+    }
+    fclose(i); return got;
+}
+
 static void load_settings(const char* dir) {
-    char f[MAX_PATH]; snprintf(f, sizeof f, "%strunk_outfits.txt", dir);
-    if (FILE* i = fopen(f, "r")) {
-        char l[256];
-        bool has = false, eol = true;
-        while (fgets(l, sizeof l, i)) {
-            int v; if (sscanf(l, " trunk_outfits = %d", &v) == 1) g_outfits = v;
-            if (sscanf(l, " trunk_accessories = %d", &v) == 1) { g_accessories = v; has = true; }
-            eol = strchr(l, '\n') != 0;
-        }
-        fclose(i);
+    char f[MAX_PATH], other[260] = ""; snprintf(f, sizeof f, "%strunk_outfits.txt", dir);
+    if (int got = read_settings(f, other)) {
         // settings file from 1.0: add the new setting at the end, so that it can be found (the rest is left as is)
-        if (!has) if (FILE* o = fopen(f, "a")) { fprintf(o, "%s\n%strunk_accessories=%d\n", eol ? "" : "\n", ACCESSORIES_HELP, g_accessories); fclose(o); }
+        if (!(got & 2)) if (FILE* o = fopen(f, "a")) { fprintf(o, "%s\n%strunk_accessories=%d\n", got & 4 ? "" : "\n", ACCESSORIES_HELP, g_accessories); fclose(o); }
+        if (other[0]) {  // the file of a settings menu: what it holds comes first, what it does not hold is kept from ours
+            bool full = other[1] == ':' || other[0] == '\\' || other[0] == '/';
+            char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s%s", full ? "" : dir, other);
+            int g = read_settings(p, 0);
+            say("settings_file %s: %s", other, !g ? "could not be read" : g & 3 ? "used" : "holds none of our settings yet");
+        }
     } else if (FILE* o = fopen(f, "w")) {
         fprintf(o, "# Extended Trunk Outfits: how many outfits the vehicle trunk holds (the game: 5). From 5 to 200.\n"
                    "# Restart the game after changing it. Lowering it deletes nothing: extra outfits stay in\n"

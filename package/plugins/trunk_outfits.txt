@@ -5,3 +5,7 @@ trunk_outfits=10
 
 # How many hats, how many masks and how many glasses the trunk holds (the game: 3 of each). From 3 to 30.
 trunk_accessories=10
+
+# Optional: a file written by a settings menu, read after this one. Its trunk_outfits and trunk_accessories lines win.
+# The path is full, or starts from this folder. Remove the # to use it.
+#settings_file=..\mods\my_menu.ini

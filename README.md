@@ -61,6 +61,28 @@ plugins\trunk_outfits.txt:
 Restart the game after changing them. Updating from 1.0? Your file is kept, and
 the plugin adds the trunk_accessories line to it the first time the game starts.
 
+Settings from an in-game menu (optional): add a settings_file line with the path of
+the file your settings menu writes, and the plugin also reads trunk_outfits and
+trunk_accessories there. Those values win over the ones above.
+    settings_file=..\mods\my_menu.ini     full path, or from the plugins folder
+With Native Settings, for example, give the path of the settings.ini it writes and
+add this to a tab of NativeSettings.xml:
+    <section label="Vehicle trunk">
+      <row label="Outfits in the trunk" help="Applies the next time you start the game. The game holds 5."
+           mode="restart" file="settings" key="trunk_outfits" kind="slider" default="10">
+        <choice value="5" label="5 (game)" />
+        <choice value="10" label="10" />
+        <choice value="20" label="20" />
+        <choice value="50" label="50" />
+      </row>
+      <row label="Hats, masks and glasses" help="Applies the next time you start the game. Number of each; the game holds 3."
+           mode="restart" file="settings" key="trunk_accessories" kind="slider" default="10">
+        <choice value="3" label="3 (game)" />
+        <choice value="10" label="10" />
+        <choice value="20" label="20" />
+      </row>
+    </section>
+
 Lowering trunk_outfits deletes nothing: outfits above the limit stay in your save,
 hidden until you raise it again. For hats, masks and glasses this should be the
 same but was not tested: take the extra ones out of the trunk first.
