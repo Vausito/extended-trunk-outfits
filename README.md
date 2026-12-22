@@ -2,9 +2,11 @@
 
 GTA VI single-player mod (VISE plugin), for game v1.0.2.1.
 
-![Wardrobe: Add to trunk (9/15)](screenshots/trunk-wardrobe.jpg)
+![Extended Trunk Outfits](screenshots/cover.png)
 
 **Download:** see [Releases](../../releases) (`Extended-Trunk-Outfits-1.1.0.zip`, with checksums).
+
+![Wardrobe: Add to trunk (9/15)](screenshots/trunk-wardrobe.jpg)
 
 Your vehicle trunk only holds 5 outfits, 3 hats, 3 masks and 3 glasses. With this
 mod it holds as many outfits as you want, from 5 to 200 (10 by default): saved,
