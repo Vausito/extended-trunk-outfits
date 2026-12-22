@@ -4,7 +4,7 @@ GTA VI single-player mod (VISE plugin), for game v1.0.2.1.
 
 ![Wardrobe: Add to trunk (9/15)](screenshots/trunk-wardrobe.jpg)
 
-**Download:** see [Releases](../../releases) (`Extended-Trunk-Outfits-1.0.0.zip`, with checksums).
+**Download:** see [Releases](../../releases) (`Extended-Trunk-Outfits-1.0.1.zip`, with checksums).
 
 Your vehicle trunk only holds 5 outfits. With this mod it holds as many as you
 want, from 5 to 200 (10 by default): saved outfits, story outfits and bought
@@ -87,6 +87,16 @@ writes nothing and says so in the log.
   * Only works with game version 1.0.2.1.
   * Mods that also change the "shared" script in the same places may conflict.
     (Mirror Styles changes other places of the same script: both work together.)
+
+
+## Changes In 1.0.1
+  * Fixed: the plugin searched the whole game memory every second, even when its work
+    was done, and read past the end of memory regions. LMB and VODKA write each of
+    those reads to their log (0xc0000005 at trunk_outfits.asi), which could cause
+    stutter and huge logs. It now checks one known place and searches at most once a
+    minute.
+  * Fixed: the limit could go back to 5 if the game loaded its script again at another
+    address.
 
 
 ## Building From Source
