@@ -4,7 +4,7 @@ GTA VI single-player mod (VISE plugin), for game v1.0.2.1.
 
 ![Extended Trunk Outfits](screenshots/cover.png)
 
-**Download:** see [Releases](../../releases) (`Extended-Trunk-Outfits-1.1.0.zip`, with checksums).
+**Download:** see [Releases](../../releases) (`Extended-Trunk-Outfits-1.1.1.zip`, with checksums).
 
 ![Wardrobe: Add to trunk (9/15)](screenshots/trunk-wardrobe.jpg)
 
@@ -96,7 +96,10 @@ writes nothing and says so in the log.
   2. The trunk slots live in your save as an array created with the limit of the
      time (5, or 3). When you store an item and the array is too short, the patched
      function makes a bigger one, copies your items into it and hands it back.
-  3. It waits until the script has fully loaded (5 seconds unchanged in memory)
+  3. The game saves both characters' trunks in one list of 70 lines, empty slots
+     included, and drops the rest. The plugin lets that list grow, so bigger trunks
+     are saved in full.
+  4. It waits until the script has fully loaded (5 seconds unchanged in memory)
      before touching it, and patches again if the game reloads the script.
 
 
@@ -104,6 +107,20 @@ writes nothing and says so in the log.
   * Only works with game version 1.0.2.1.
   * Mods that also change the "shared" script in the same places may conflict.
     (Mirror Styles changes other places of the same script: both work together.)
+
+
+## Changes In 1.1.1
+  * Fixed: Jason's trunk could come back empty, or with things missing, after
+    restarting the game. With bigger trunks the game's save list was too short, and
+    Jason is saved after Lucia. What was already lost is no longer in your save: put
+    it back in the trunk from the wardrobe.
+  * The log now says how many trunk lines were saved for each character.
+  * Tested in game on LMB and VODKA, with the limits set to 15 outfits and 10 of each
+    accessory: Jason's trunk is kept after a save and a full restart.
+  * Updating by hand? Replace the old trunk_outfits.asi. A renamed copy left in the
+    plugins folder still loads, and can stop this fix from working.
+  * Thanks to Sir Twerkington for reporting this, sending logs and testing the fix
+    on VODKA.
 
 
 ## Changes In 1.1.0

@@ -6,7 +6,10 @@
 //  - each copy of the table gets its own value for outfits, and another one shared by hats, masks and glasses, set to the
 //    numbers in trunk_outfits.txt;
 //  - the function that stores an item in the trunk grows the save's slot array when it is shorter than the new
-//    capacity (new array, copy, handed back to the script's dictionary), so saves made with 5 (or 3) slots keep working.
+//    capacity (new array, copy, handed back to the script's dictionary), so saves made with 5 (or 3) slots keep working;
+//  - the list written to the save grows when it is full. The game keeps both characters' trunks in one list of 70 lines,
+//    empty slots included, and drops the rest without a word: enough for its own limits (68), not for bigger trunks.
+//    Lucia is written first, so Jason's trunk came back empty. The same place counts the lines, for the log.
 // It waits until the script has been in memory, unchanged, for 5 seconds before writing (writing during loading
 // crashes the game), and patches again if the script is reloaded. Log: trunk_outfits.log next to the plugin.
 #include <windows.h>
@@ -31,6 +34,30 @@ static const unsigned CODE = 0x180;
 static const int NB = sizeof g_blocks / sizeof g_blocks[0];
 static int g_outfits = 10, g_accessories = 10;
 static const ULONG_PTR SPAN = CODE + g_blocks[NB - 1].code + g_blocks[NB - 1].len;  // bytes from the base to the last one checked
+
+// Written by the script while it saves: how many lines were already in the list before the last one of Lucia [0] and of
+// Jason [1]; -1 = none. Exported for the test bench only.
+extern "C" __declspec(dllexport) volatile LONG g_lines[2] = {-1, -1};
+static unsigned char g_lines_at[8];  // its address, as an operand of the script (push_i64)
+static void encode_address() {
+    static const unsigned char key[8] = {0x85, 0x94, 0xA7, 0xB6, 0xC1, 0xD0, 0xE3, 0xF2};  // one per operand byte; g_enc_u8 has the first
+    unsigned long long a = (unsigned long long)&g_lines[0];
+    for (int i = 0; i < 8; i++) g_lines_at[i] = g_enc_u8[(a >> (8 * i)) & 255] ^ key[0] ^ key[i];
+}
+// Tells how many lines the last save wrote, when that changed. Called 4 times a second.
+static void log_lines() {
+    static LONG seen[2] = {-1, -1}, told[2] = {0, 0};
+    LONG l = g_lines[0], j = g_lines[1];
+    if (l < 0 && j < 0) return;
+    if (l != seen[0] || j != seen[1]) { seen[0] = l; seen[1] = j; return; }  // still being written: next time
+    g_lines[0] = g_lines[1] = seen[0] = seen[1] = -1;
+    LONG first = (l < j ? l : j) + 1, all = (l < j ? j : l) + 1;  // written one character after the other
+    LONG nl = l < j ? first : all - first, nj = l < j ? all - first : first;
+    if (nl == told[0] && nj == told[1]) return;
+    told[0] = nl; told[1] = nj;
+    say("trunks written to the save: %ld lines for Lucia, %ld for Jason, %ld in all%s", nl, nj, all,
+        all > 70 ? " (the game alone would have stopped at 70)" : "");
+}
 
 static const char ACCESSORIES_HELP[] =
     "# How many hats, how many masks and how many glasses the trunk holds (the game: 3 of each). From 3 to 30.\n";
@@ -76,7 +103,7 @@ static bool is_original(const unsigned char* p, int s) { return fnv(p, g_blocks[
 static bool is_patched(const unsigned char* p, int s) {
     const Block& b = g_blocks[s];
     for (unsigned i = 0; i < b.count; i++) if (p[g_patches[b.first + i].pos] != g_patches[b.first + i].val) return false;
-    return (b.n < 0 || p[b.n] == g_enc_u8[g_outfits]) && (b.a < 0 || p[b.a] == g_enc_u8[g_accessories]);
+    return (b.n < 0 || p[b.n] == g_enc_u8[g_outfits]) && (b.a < 0 || p[b.a] == g_enc_u8[g_accessories]) && (b.w < 0 || !memcmp(p + b.w, g_lines_at, 8));
 }
 
 // 0 = not this script; 1 = original; 2 = patched; 3 = mixed
@@ -95,11 +122,13 @@ static int state(unsigned char* base) {
 static void patch(unsigned char* base, DWORD t0) {
     __try {
         for (int s = 0; s < NB; s++) {
-            unsigned char* p = base + CODE + g_blocks[s].code;
-            const Block& b = g_blocks[s];
+            const Block& b = g_blocks[s]; unsigned char p[256];
+            memcpy(p, base + CODE + b.code, b.len);  // changed aside, then written in one go
             for (unsigned i = 0; i < b.count; i++) p[g_patches[b.first + i].pos] = g_patches[b.first + i].val;
             if (b.n >= 0) p[b.n] = g_enc_u8[g_outfits];
             if (b.a >= 0) p[b.a] = g_enc_u8[g_accessories];
+            if (b.w >= 0) memcpy(p + b.w, g_lines_at, 8);
+            memcpy(base + CODE + b.code, p, b.len);
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { say("could not write at %p", base); return; }
     say("shared script patched at %p (%lu ms after start): %s, trunk holds %d outfits, %d hats, %d masks, %d glasses", base, GetTickCount() - t0,
@@ -142,6 +171,7 @@ static DWORD WINAPI worker(LPVOID) {
     Place p[8] = {{(unsigned char*)0x230A000000ULL}};  // where the script usually loads
     int n = 1; DWORD lastSearch = t0 - 5000, lostAt = t0; bool present = false, ever = false, told = false;
     for (;;) {
+        log_lines();
         DWORD now = GetTickCount(); bool here = false, waiting = false;
         for (int i = 0; i < n; i++) {
             int st = state(p[i].at);
@@ -181,8 +211,8 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD r, LPVOID) {
         GetModuleFileNameA(h, g_log, MAX_PATH);
         char* s = strrchr(g_log, '\\'); if (s) s[1] = 0;
         char dir[MAX_PATH]; strcpy(dir, g_log); strcat(g_log, "trunk_outfits.log");
-        load_settings(dir);
-        say("Extended Trunk Outfits 1.1.0 loaded: trunk holds %d outfits, %d of each accessory (%d script blocks)", g_outfits, g_accessories, NB);
+        load_settings(dir); encode_address();
+        say("Extended Trunk Outfits 1.1.1 loaded: trunk holds %d outfits, %d of each accessory (%d script blocks)", g_outfits, g_accessories, NB);
         CloseHandle(CreateThread(0, 0, worker, 0, 0, 0));
     }
     return TRUE;
