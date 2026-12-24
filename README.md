@@ -4,7 +4,7 @@ GTA VI single-player mod (VISE plugin), for game v1.0.2.1.
 
 ![Extended Trunk Outfits](screenshots/cover.png)
 
-**Download:** see [Releases](../../releases) (`Extended-Trunk-Outfits-1.1.1.zip`, with checksums).
+**Download:** see [Releases](../../releases) (`Extended-Trunk-Outfits-1.1.2.zip`, with checksums).
 
 ![Wardrobe: Add to trunk (9/15)](screenshots/trunk-wardrobe.jpg)
 
@@ -100,13 +100,26 @@ writes nothing and says so in the log.
      included, and drops the rest. The plugin lets that list grow, so bigger trunks
      are saved in full.
   4. It waits until the script has fully loaded (5 seconds unchanged in memory)
-     before touching it, and patches again if the game reloads the script.
+     before touching it, and patches again if the game reloads the script. To find
+     it, the plugin asks the game where it is, and searches the memory only when it
+     gets no answer.
 
 
 ## Known Limits
   * Only works with game version 1.0.2.1.
   * Mods that also change the "shared" script in the same places may conflict.
     (Mirror Styles changes other places of the same script: both work together.)
+
+
+## Changes In 1.1.2
+  * Fixed: on some setups the mod loaded but the trunk kept the game's own limits, with
+    "script not found" in trunk_outfits.log. The game had put its script at an address
+    where the mod did not look. The mod now asks the game where the script is, and does
+    a finer search of the memory if it gets no answer.
+  * If the script is not as expected (another game version, or changed by another mod),
+    the log now says so. The mod still leaves it alone in that case.
+  * Tested in game on LMB, VODKA and larp 1.4.
+  * Thanks to lonk for sending logs and testing the fix.
 
 
 ## Changes In 1.1.1
@@ -145,7 +158,7 @@ writes nothing and says so in the log.
 Visual Studio 2022 (x64 tools): run `src\build.bat`, which produces
 trunk_outfits.asi. trunk_sites.h lists the script places: no game bytes, only
 a hash of the original bytes (to recognise each place) and the bytes the mod
-writes.
+writes. find_shared.h finds the script in memory.
 
 
 ## Disclaimer

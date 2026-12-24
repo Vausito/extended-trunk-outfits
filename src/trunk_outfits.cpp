@@ -13,6 +13,8 @@
 // It waits until the script has been in memory, unchanged, for 5 seconds before writing (writing during loading
 // crashes the game), and patches again if the script is reloaded. Log: trunk_outfits.log next to the plugin.
 #include <windows.h>
+#include <psapi.h>
+#include <tlhelp32.h>
 #include <cstdio>
 #include <cstring>
 #include <cstdarg>
@@ -34,6 +36,7 @@ static const unsigned CODE = 0x180;
 static const int NB = sizeof g_blocks / sizeof g_blocks[0];
 static int g_outfits = 10, g_accessories = 10;
 static const ULONG_PTR SPAN = CODE + g_blocks[NB - 1].code + g_blocks[NB - 1].len;  // bytes from the base to the last one checked
+static const ULONG_PTR FIRST = CODE + g_blocks[0].code;
 
 // Written by the script while it saves: how many lines were already in the list before the last one of Lucia [0] and of
 // Jason [1]; -1 = none. Exported for the test bench only.
@@ -135,41 +138,31 @@ static void patch(unsigned char* base, DWORD t0) {
         state(base) == 2 ? "checked OK" : "UNEXPECTED, read back differs", g_outfits, g_accessories, g_accessories, g_accessories);
 }
 
-// Goes through the whole memory once. A place is only looked at when everything from it to the last byte we check is
-// committed, readable and not a guard page (a script can span several neighbouring regions). Reading past the end of a
-// region is what 1.0.0 did wrong: access violations, and it used up the stack guard pages of other threads.
-struct Found { unsigned char *original, *other; int originals, others; };
-static Found search() {
-    Found r = {}; MEMORY_BASIC_INFORMATION m; const ULONG_PTR step = 0x100000; const DWORD readable =
-        PAGE_READWRITE | PAGE_EXECUTE_READWRITE | PAGE_READONLY | PAGE_EXECUTE_READ | PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY;
-    ULONG_PTR a = 0, end = 0, next = 0; unsigned regions = 0;  // [.., end) = readable run so far, next = next place in it
-    while (VirtualQuery((void*)a, &m, sizeof m) == sizeof m) {
-        ULONG_PTR b = (ULONG_PTR)m.BaseAddress, e = b + m.RegionSize;
-        if (e <= a) break;
-        if (m.State == MEM_COMMIT && m.Type == MEM_PRIVATE && (m.Protect & readable) && !(m.Protect & PAGE_GUARD)) {
-            if (b != end) next = (b + step - 1) & ~(step - 1);  // a new run starts here
-            end = e;
-            for (; next + SPAN <= end; next += step) {
-                int x = state((unsigned char*)next);
-                if (x == 1) { r.originals++; r.original = (unsigned char*)next; }
-                else if (x) { r.others++; r.other = (unsigned char*)next; }
-            }
-        }
-        a = e;
-        if (++regions % 4096 == 0) Sleep(1);  // let the game's own memory calls through
+#include "find_shared.h"
+
+// The game uses a script we do not know: says how many places are as expected, and what is at the first ones that are not.
+static void describe(unsigned char* base) {
+    int good = 0, shown = 0; unsigned char p[256];
+    for (int s = 0; s < NB; s++) good += peek(base + CODE + g_blocks[s].code, p, g_blocks[s].len) && (is_original(p, s) || is_patched(p, s));
+    say("script at %p is not as expected (%d of %d places are): other game version or another mod, not touching it", base, good, NB);
+    for (int s = 0; s < NB && shown < 3; s++) {
+        const Block& b = g_blocks[s]; bool ok = peek(base + CODE + b.code, p, b.len); if (ok && (is_original(p, s) || is_patched(p, s))) continue;
+        char h[200] = "not readable"; for (unsigned k = 0; ok && k < b.len && k < 64; k++) sprintf(h + 2 * k, "%02X", p[k]);
+        say("  different at 0x%X (%u bytes): %s", b.code, b.len, h); shown++;
     }
-    return r;
 }
 
-// Watches a few known places (cheap) and searches the whole memory only when needed:
-//  - script not found: every 5 s, then every 30 s after 5 minutes;
-//  - script found: once a minute, in case the game loads a new copy elsewhere while the old one stays in memory.
+// Watches a few known places (cheap) and looks for the script elsewhere (find_shared.h) until it is found, then now and then in
+// case the game loads a new copy elsewhere while the old one stays in memory.
 // Writing WHILE the game loads the script crashes it, so a copy must stay original for 5 s before it is patched.
+#ifndef LATE
+#define LATE 180000u  // when the log says that the script was not found (shorter in the test bench)
+#endif
 struct Place { unsigned char* at; int st; DWORD since; bool told; };
 static DWORD WINAPI worker(LPVOID) {
     const DWORD t0 = GetTickCount();
     Place p[8] = {{(unsigned char*)0x230A000000ULL}};  // where the script usually loads
-    int n = 1; DWORD lastSearch = t0 - 5000, lostAt = t0; bool present = false, ever = false, told = false;
+    int n = 1; DWORD lostAt = t0; Finder find = {t0 - 2000, t0 - 5000}; bool present = false, ever = false, told = false;
     for (;;) {
         log_lines();
         DWORD now = GetTickCount(); bool here = false, waiting = false;
@@ -188,11 +181,7 @@ static DWORD WINAPI worker(LPVOID) {
         }
         if (present && !here) lostAt = now;
         present = here; if (here) ever = true;
-        DWORD every = present ? 60000 : now - lostAt < 300000 ? 5000 : 30000;
-        if (!waiting && now - lastSearch >= every) {
-            Found f = search(); lastSearch = GetTickCount();
-            // more than one original copy: cannot tell which one the game uses, so wait for the next search
-            unsigned char* a = f.originals == 1 ? f.original : !present && !f.originals && f.others == 1 ? f.other : 0;
+        if (!waiting) if (unsigned char* a = find.look(present, now - lostAt)) {
             for (int i = 0; i < n; i++) if (p[i].at == a) a = 0;  // already watched
             if (a) {
                 int i = n; if (n < 8) n++; else for (i = 1; i < 7 && p[i].st; i++) {}  // full: reuse a place left empty
@@ -200,7 +189,8 @@ static DWORD WINAPI worker(LPVOID) {
                 continue;
             }
         }
-        if (!ever && !told && now - t0 > 180000) { told = true; say("script not found after 3 minutes (not in a save yet, or other game version)"); }
+        if (find.unknown()) describe(find.said);
+        if (!ever && !told && now - t0 > LATE) { told = true; say("script not found after 3 minutes (not in a save yet, or other game version); asked the game %u times, a script was running %u times", g_asked, g_running); }
         Sleep(waiting ? 20 : 250);
     }
 }
@@ -212,7 +202,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD r, LPVOID) {
         char* s = strrchr(g_log, '\\'); if (s) s[1] = 0;
         char dir[MAX_PATH]; strcpy(dir, g_log); strcat(g_log, "trunk_outfits.log");
         load_settings(dir); encode_address();
-        say("Extended Trunk Outfits 1.1.1 loaded: trunk holds %d outfits, %d of each accessory (%d script blocks)", g_outfits, g_accessories, NB);
+        say("Extended Trunk Outfits 1.1.2 loaded: trunk holds %d outfits, %d of each accessory (%d script blocks)", g_outfits, g_accessories, NB);
         CloseHandle(CreateThread(0, 0, worker, 0, 0, 0));
     }
     return TRUE;
